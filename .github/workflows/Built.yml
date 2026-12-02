@@ -1,0 +1,45 @@
+name: Extract & Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract zip (kalau ada) & cari project
+        run: |
+          mkdir -p work
+          if ls ./*.zip >/dev/null 2>&1; then
+            for z in ./*.zip; do unzip -oq "$z" -d work; done
+            SEARCH=work
+          else
+            SEARCH=.
+          fi
+          GRADLE_FILE=$(find "$SEARCH" -maxdepth 3 \( -name settings.gradle -o -name settings.gradle.kts \) | head -n1)
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "settings.gradle tidak ditemukan"; exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$GRADLE_FILE")" >> "$GITHUB_ENV"
+          echo "Project ditemukan di: $(dirname "$GRADLE_FILE")"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.2
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpeedMeter-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
